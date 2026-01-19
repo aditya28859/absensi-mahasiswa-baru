@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<title>Absensi Mahasiswa</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+*{box-sizing:border-box;font-family:Arial}
+body{
+margin:0;height:100vh;
+display:flex;align-items:center;justify-content:center;
+background:linear-gradient(135deg,#667eea,#764ba2)
+}
+.card{
+background:#fff;width:430px;padding:20px;border-radius:12px;
+box-shadow:0 10px 30px rgba(0,0,0,.2);text-align:center
+}
+input,button{
+width:100%;padding:10px;margin:6px 0;border-radius:6px
+}
+button{
+border:none;cursor:pointer;font-weight:bold;
+background:#667eea;color:#fff
+}
+.error{color:#e74c3c}
+.success{color:#2ecc71}
+video{width:100%;border-radius:8px;margin-bottom:8px}
+table{width:100%;border-collapse:collapse;font-size:12px;margin-top:10px}
+th,td{border:1px solid #ccc;padding:5px}
+th{background:#667eea;color:#fff}
+img{width:80px;border-radius:6px}
+</style>
+</head>
+
+<body>
+
+<!-- LOGIN -->
+<div class="card" id="loginCard">
+<h3>Login</h3>
+<input id="user" placeholder="NIM / admin">
+<input id="pass" type="password" placeholder="Password">
+<button type="button" onclick="doLogin()">Login</button>
+<div id="msg"></div>
+</div>
+
+<!-- MAHASISWA -->
+<div class="card" id="mhsCard" style="display:none">
+<h3 id="welcome"></h3>
+<video id="video" autoplay playsinline></video>
+<button type="button" onclick="ambilFoto()">Ambil Foto</button>
+<button type="button" onclick="absen()">Absen</button>
+<div id="info"></div>
+<button type="button" onclick="logout()">Logout</button>
+</div>
+
+<!-- ADMIN -->
+<div class="card" id="adminCard" style="display:none">
+<h3>Admin Panel</h3>
+<div id="rekap"></div>
+<button type="button" onclick="logout()">Logout</button>
+</div>
+
+<canvas id="canvas" style="display:none"></canvas>
+
+<script>
+// ================= DATA =================
+const mahasiswa=[
+  {nim:"2023001",nama:"Aditya",pass:"123"},
+  {nim:"2023002",nama:"Budi",pass:"123"}
+];
+const ADMIN={user:"admin",pass:"admin123"};
+
+let foto="", lokasi="";
+
+// ================= AUTO HAPUS 24 JAM =================
+(()=>{
+  const now=Date.now();
+  Object.keys(localStorage).forEach(k=>{
+    if(k.startsWith("absen_")){
+      const d=JSON.parse(localStorage.getItem(k));
+      if(now-d.time>86400000){
+        localStorage.removeItem(k);
+      }
+    }
+  });
+})();
+
+// ================= LOGIN =================
+function doLogin(){
+  const u=document.getElementById("user").value.trim();
+  const p=document.getElementById("pass").value.trim();
+
+  if(u===ADMIN.user && p===ADMIN.pass){
+    localStorage.setItem("role","admin");
+    showAdmin();
+    return;
+  }
+
+  const m=mahasiswa.find(x=>x.nim===u && x.pass===p);
+  if(m){
+    localStorage.setItem("role","mhs");
+    localStorage.setItem("nim",m.nim);
+    showMhs();
+  }else{
+    document.getElementById("msg").innerHTML="<p class='error'>Login gagal</p>";
+  }
+}
+
+// ================= MAHASISWA =================
+function showMhs(){
+  document.getElementById("loginCard").style.display="none";
+  document.getElementById("adminCard").style.display="none";
+  document.getElementById("mhsCard").style.display="block";
+
+  const m=mahasiswa.find(x=>x.nim===localStorage.getItem("nim"));
+  document.getElementById("welcome").innerText="Halo "+m.nama;
+
+  // Aktifkan kamera (AMAN MOBILE)
+  navigator.mediaDevices.getUserMedia({video:true})
+  .then(stream=>{
+    const video=document.getElementById("video");
+    video.srcObject=stream;
+    video.onloadedmetadata=()=>video.play();
+  })
+  .catch(()=>alert("Izin kamera ditolak"));
+}
+
+function ambilFoto(){
+  const video=document.getElementById("video");
+  const canvas=document.getElementById("canvas");
+
+  if(video.videoWidth===0){
+    alert("Kamera belum siap");
+    return;
+  }
+
+  canvas.width=video.videoWidth;
+  canvas.height=video.videoHeight;
+  const ctx=canvas.getContext("2d");
+  ctx.drawImage(video,0,0,canvas.width,canvas.height);
+
+  foto=canvas.toDataURL("image/jpeg",0.8);
+  alert("Foto berhasil diambil");
+}
+
+// ================= ABSENSI (FIX LOKASI MOBILE) =================
+function absen(){
+  if(!foto){
+    info.innerHTML="<p class='error'>Ambil foto dulu</p>";
+    return;
+  }
+
+  if(!navigator.geolocation){
+    info.innerHTML="<p class='error'>GPS tidak tersedia</p>";
+    return;
+  }
+
+  navigator.geolocation.getCurrentPosition(
+    pos=>{
+      lokasi = pos.coords.latitude+", "+pos.coords.longitude;
+
+      const nim=localStorage.getItem("nim");
+      localStorage.setItem(
+        "absen_"+nim,
+        JSON.stringify({
+          foto:foto,
+          lokasi:lokasi,
+          time:Date.now()
+        })
+      );
+
+      info.innerHTML="<p class='success'>Absensi berhasil</p>";
+    },
+    ()=>{
+      info.innerHTML="<p class='error'>Izin lokasi ditolak</p>";
+    },
+    {
+      enableHighAccuracy:true,
+      timeout:15000
+    }
+  );
+}
+
+// ================= ADMIN =================
+function showAdmin(){
+  document.getElementById("loginCard").style.display="none";
+  document.getElementById("mhsCard").style.display="none";
+  document.getElementById("adminCard").style.display="block";
+
+  let html=`
+  <table>
+    <tr>
+      <th>NIM</th>
+      <th>Nama</th>
+      <th>Foto</th>
+      <th>Lokasi</th>
+    </tr>`;
+
+  mahasiswa.forEach(m=>{
+    const raw=localStorage.getItem("absen_"+m.nim);
+    if(raw){
+      const d=JSON.parse(raw);
+      html+=`
+      <tr>
+        <td>${m.nim}</td>
+        <td>${m.nama}</td>
+        <td><img src="${d.foto}"></td>
+        <td>${d.lokasi||"-"}</td>
+      </tr>`;
+    }
+  });
+
+  html+="</table>";
+  document.getElementById("rekap").innerHTML=html;
+}
+
+// ================= LOGOUT =================
+function logout(){
+  localStorage.removeItem("role");
+  localStorage.removeItem("nim");
+  location.reload();
+}
+
+// ================= AUTO LOGIN =================
+if(localStorage.getItem("role")==="admin") showAdmin();
+if(localStorage.getItem("role")==="mhs") showMhs();
+</script>
+
+</body>
+</html>
